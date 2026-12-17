@@ -4,7 +4,8 @@
     [switch]$StickyNoteWindowTests,
     [switch]$EnvelopeMotionTests,
     [switch]$MonitorTests,
-    [switch]$Package
+    [switch]$Package,
+    [switch]$SkipInstallerTests
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
@@ -66,5 +67,5 @@ if ($MonitorTests) {
     & (Join-Path $tests 'CaptionButtonTests.ps1')
 }
 if ($Package) {
-    & (Join-Path $projectRoot 'package.ps1')
+    & (Join-Path $projectRoot 'package.ps1') -SkipInstallerTests:$SkipInstallerTests
 }

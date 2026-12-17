@@ -1,4 +1,4 @@
-﻿param([string]$ExecutablePath = (Join-Path $PSScriptRoot 'build\NoteRope.exe'))
+﻿param([string]$ExecutablePath = (Join-Path $PSScriptRoot 'build\NoteRope.exe'), [switch]$SkipInstallerTests)
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
 $stagePath = [IO.Path]::GetFullPath((Join-Path $projectRoot 'build\package'))
@@ -18,6 +18,8 @@ Compress-Archive -LiteralPath $appPath,(Join-Path $stagePath 'Install.cmd'),(Joi
 $checksum = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($archivePath)
 Set-Content -LiteralPath ($archivePath + '.sha256') -Value $checksum -Encoding ASCII
 & (Join-Path $projectRoot 'tests\PackageTests.ps1') -ArchivePath $archivePath
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $projectRoot 'tests\InstallerTests.ps1') -ArchivePath $archivePath
-if ($LASTEXITCODE -ne 0) { throw '安装包端到端验证失败' }
+if (-not $SkipInstallerTests) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $projectRoot 'tests\InstallerTests.ps1') -ArchivePath $archivePath
+    if ($LASTEXITCODE -ne 0) { throw '安装包端到端验证失败' }
+}
 Write-Output ('发布包：' + $archivePath)

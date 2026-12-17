@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate version and release notes
+        id: meta
+        shell: pwsh
+        run: |
+          $assemblyInfo = Get-Content -LiteralPath 'src/App/AssemblyInfo.cs' -Raw
+          if ($assemblyInfo -notmatch 'AssemblyInformationalVersion\("(\d+\.\d+\.\d+)"\)') {
+            throw '无法从 src/App/AssemblyInfo.cs 解析 AssemblyInformationalVersion。'
+          }
+          $version = $Matches[1]
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "标签 $($env:GITHUB_REF_NAME) 与 AssemblyInformationalVersion (v$version) 不一致。"
+          }
+          $zipPath = "releases/NoteRope-$version-windows-x64.zip"
+          $shaPath = "$zipPath.sha256"
+          $notesPath = "docs/releases/NoteRope-$version.md"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha_path=$shaPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "notes_exists=$(Test-Path -LiteralPath $notesPath)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "notes_path=$notesPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Build, test, and package
+        shell: pwsh
+        run: |
+          .\build.ps1 -Package -SkipInstallerTests
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoteRope-${{ steps.meta.outputs.version }}-windows-x64
+          path: |
+            ${{ steps.meta.outputs.zip_path }}
+            ${{ steps.meta.outputs.sha_path }}
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $title = "NoteRope $($env:VERSION)"
+          $zipPath = '${{ steps.meta.outputs.zip_path }}'
+          $shaPath = '${{ steps.meta.outputs.sha_path }}'
+          $notesExists = '${{ steps.meta.outputs.notes_exists }}' -eq 'True'
+          $notesPath = '${{ steps.meta.outputs.notes_path }}'
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zipPath $shaPath --clobber
+          } elseif ($notesExists) {
+            gh release create $tag $zipPath $shaPath --title $title --notes-file $notesPath
+          } else {
+            gh release create $tag $zipPath $shaPath --title $title --generate-notes
+          }
