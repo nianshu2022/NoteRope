@@ -165,6 +165,8 @@ namespace ScreenLine.Tests
             Snapshot.Reset(transparent, max); Caption(screen, point, true, "click-through window skipped", 10);
             var cloaked = Window(20, coverRect); cloaked.Cloaked = 1;
             Snapshot.Reset(cloaked, max); Caption(screen, point, true, "cloaked window skipped", 10);
+            cloaked.DwmResult = -1;
+            Snapshot.Reset(cloaked, max); Caption(screen, point, false, "failed DWM query ignores the cloak flag", 20);
             var hidden = Window(20, coverRect); hidden.Visible = false;
             Snapshot.Reset(hidden, max); Caption(screen, point, true, "hidden window skipped", 10);
             var iconic = Window(20, coverRect); iconic.Iconic = true;

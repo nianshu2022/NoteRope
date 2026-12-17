@@ -18,10 +18,29 @@ namespace ScreenLine.Tests
             Console.OutputEncoding = Encoding.UTF8;
             try
             {
+                CheckSpring();
                 foreach (var theme in LineTheme.All) CheckTheme(theme);
                 Console.WriteLine("信封动效测试：{0} 项通过", checks);
             }
             catch (Exception error) { Console.WriteLine("信封动效测试失败：" + error); Environment.ExitCode = 1; }
+        }
+
+        static void CheckSpring()
+        {
+            var slow = new SpringMotion(0.55, 0.78, 0) { Target = 172 };
+            var fast = new SpringMotion(0.55, 0.78, 0) { Target = 172 };
+            for (int i = 0; i < 12; i++) slow.Step(1.0 / 30);
+            for (int i = 0; i < 58; i++) fast.Step(0.4 / 58);
+            Check(Math.Abs(slow.Position - fast.Position) < 0.000001 && Math.Abs(slow.Velocity - fast.Velocity) < 0.000001,"弹簧在不同帧率下有一致轨迹");
+            var motion = new SpringMotion(0.42, 0.82, -240) { Target = 0 };
+            motion.Step(0.08);
+            double position = motion.Position, velocity = motion.Velocity;
+            motion.Target = -240;
+            Check(motion.Position == position && motion.Velocity == velocity,"改向时保留速度");
+            motion.Step(0.001);
+            Check(Math.Abs(motion.Position - position) < 3,"改向时位置连续");
+            motion.Step(3);
+            Check(motion.Position == -240 && motion.Velocity == 0,"弹簧最终稳定");
         }
 
         static void CheckTheme(LineTheme theme)
@@ -104,13 +123,13 @@ namespace ScreenLine.Tests
             var drawing = new DrawingVisual();
             using (var painter = drawing.RenderOpen())
             {
-                painter.DrawRectangle(LightTheme.Brush("#EDF1F6"), null, new Rect(0, 0, 288, 330));
+                painter.DrawRectangle(NoteUi.Brush("#EDF1F6"), null, new Rect(0, 0, 288, 330));
                 painter.PushTransform(new ScaleTransform(3, 3)); painter.PushTransform(new TranslateTransform(0, 16));
                 painter.DrawDrawing(VisualTreeHelper.GetDrawing(icon)); painter.Pop(); painter.Pop();
             }
             var bitmap = new RenderTargetBitmap(288, 330, 96, 96, PixelFormats.Pbgra32); bitmap.Render(drawing);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            string directory = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "previews", "文字信封", "抽出动效"));
+            string directory = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "previews", "envelope"));
             Directory.CreateDirectory(directory);
             using (var output = File.Create(Path.Combine(directory, name + ".png"))) encoder.Save(output);
         }

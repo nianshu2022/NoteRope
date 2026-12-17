@@ -1,9 +1,9 @@
-param([string]$NativeSource, [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$RunName = 'results')
+﻿param([string]$NativeSource, [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$RunName = 'results')
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $fixtureRoot = Join-Path $projectRoot 'build\caption-button-tests'
 New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
-$nativePath = if ($NativeSource) { [IO.Path]::GetFullPath($NativeSource) } else { Join-Path $projectRoot 'src\WindowsNative.cs' }
+$nativePath = if ($NativeSource) { [IO.Path]::GetFullPath($NativeSource) } else { Join-Path $projectRoot 'src\Platform\WindowsNative.cs' }
 $original = [IO.File]::ReadAllText($nativePath)
 $native = $original
 

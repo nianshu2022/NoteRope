@@ -1,31 +1,23 @@
 ﻿param([string]$ArchivePath)
 $ErrorActionPreference = 'Stop'
 if (-not $ArchivePath) {
-    $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PSScriptRoot '..\build\PicRope.exe')).ProductVersion
-    $ArchivePath = Join-Path $PSScriptRoot ('..\releases\PicRope-' + $version + '-windows-x64.zip')
+    $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $PSScriptRoot '..\build\NoteRope.exe')).ProductVersion
+    $ArchivePath = Join-Path $PSScriptRoot ('..\releases\NoteRope-' + $version + '-windows-x64.zip')
 }
+$checksum = (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash + '  ' + [IO.Path]::GetFileName($ArchivePath)
+if ((Get-Content -LiteralPath ($ArchivePath + '.sha256') -Raw).Trim() -ne $checksum) { throw '发布包校验值不匹配' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead([IO.Path]::GetFullPath($ArchivePath))
 try {
     $files = @($archive.Entries | Where-Object { $_.Name } | ForEach-Object { $_.FullName.Replace('\','/') })
-    if ($files -match 'stale-review-fixture|(^|/)(data|test-data|EditorCache)/') { throw '发布包包含残留测试数据或个人缓存' }
-    $expected = @(
-        'Install.cmd','install.ps1','app/uninstall.ps1','app/update.ps1',
-        'app/PicRope.exe','app/PicRope.exe.config','app/Microsoft.Web.WebView2.Core.dll',
-        'app/Microsoft.Web.WebView2.Wpf.dll','app/WebView2Loader.dll','app/LICENSE','app/NOTICE',
-        'app/editor/index.html','app/editor/editor.js','app/editor/editor.css',
-        'app/editor/translations.js','app/editor/filerobot-image-editor.min.js',
-        'app/third-party-notices/Filerobot/LICENSE','app/third-party-notices/Filerobot/THIRD-PARTY-NOTICES.txt',
-        'app/third-party-notices/WebView2/LICENSE.txt','app/third-party-notices/WebView2/NOTICE.txt'
-    )
+    $expected = @('Install.cmd','install.ps1','app/uninstall.ps1','app/NoteRope.exe','app/NoteRope.exe.config','app/LICENSE','app/NOTICE')
     if (Compare-Object ($expected | Sort-Object) ($files | Sort-Object)) { throw '发布包文件清单不符合要求' }
-    foreach ($entry in $archive.Entries | Where-Object { $_.Name -match '\.(ps1|cmd|js|css|html|config)$' }) {
+    if ($files -match '(?i)(PicRope|WebView|Filerobot|update\.ps1|(^|/)editor/)') { throw '发布包带入了上游截图程序或图片编辑组件' }
+    foreach ($entry in $archive.Entries | Where-Object { $_.Name -match '\.(ps1|cmd|config)$' }) {
         $reader = New-Object IO.StreamReader($entry.Open())
         try { $content = $reader.ReadToEnd() } finally { $reader.Dispose() }
-        if ($content.Contains('PRIVATE_TEST_FIXTURE') -or $content -match '(?i)(?<![A-Z0-9_])[A-Z]:[\\/]|/(Users|home)/') {
-            throw ('发布包包含个人路径或测试内容：' + $entry.FullName)
-        }
+        if ($content -match 'Programs\\PicRope|Uninstall\\PicRope|PicRope\.exe|NoteRope\\data') { throw ('发布脚本触碰了 PicRope 或便签数据目录：' + $entry.FullName) }
     }
-    Write-Output ('发布包检查通过：' + $files.Count + ' 个白名单文件，无测试数据、个人路径或浏览器缓存。')
+    Write-Output ('发布包检查通过：' + $files.Count + ' 个文件；仅包含 NoteRope 程序和必要许可文件。')
 }
 finally { $archive.Dispose() }

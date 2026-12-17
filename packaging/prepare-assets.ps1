@@ -1,9 +1,9 @@
-param([string]$OutputPath = (Join-Path $PSScriptRoot '..\build\runtime-assets'))
+﻿param([string]$OutputPath = (Join-Path $PSScriptRoot '..\build\runtime-assets'))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
 $sourcePath = Join-Path $PSScriptRoot '..\src\assets'
-foreach ($file in Get-ChildItem -LiteralPath $sourcePath -File | Where-Object Name -Match '^(basket|envelope)-.*\.png$') {
+foreach ($file in Get-ChildItem -LiteralPath $sourcePath -File | Where-Object Name -Match '^envelope-.*\.png$') {
     $destination = Join-Path $OutputPath $file.Name
     if ((Test-Path -LiteralPath $destination) -and (Get-Item -LiteralPath $destination).LastWriteTimeUtc -ge $file.LastWriteTimeUtc) { continue }
     $source = [Drawing.Image]::FromFile($file.FullName)

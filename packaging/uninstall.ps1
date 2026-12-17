@@ -1,23 +1,31 @@
 ﻿$ErrorActionPreference = 'Stop'
-$installPath = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\PicRope'))
-if (-not [string]::Equals([IO.Path]::GetFullPath($PSScriptRoot), $installPath, [StringComparison]::OrdinalIgnoreCase)) { throw '卸载程序必须位于图绳安装目录。' }
-if ((Get-Item -LiteralPath $installPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw '安装目录不能是目录链接。' }
-$exePath = Join-Path $installPath 'PicRope.exe'
-$running = @(Get-CimInstance Win32_Process -Filter "Name = 'PicRope.exe'" | Where-Object { $_.ExecutablePath -eq $exePath })
-if ($running.Count) {
-    Start-Process -FilePath $exePath -ArgumentList '--quit' -WindowStyle Hidden -Wait
-    foreach ($process in $running) {
-        $active = Get-Process -Id $process.ProcessId -ErrorAction SilentlyContinue
-        if ($active -and -not $active.WaitForExit(10000)) { throw '图绳仍在运行，请先处理未保存的图片并退出。' }
-    }
-}
-$shortcutPath = Join-Path ([Environment]::GetFolderPath('Desktop')) 'PicRope.lnk'
-if (Test-Path -LiteralPath $shortcutPath) {
-    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
-    if ($shortcut.TargetPath -eq $exePath) { Remove-Item -LiteralPath $shortcutPath -Force }
-}
+$profileRoot = [Environment]::GetFolderPath('LocalApplicationData')
+$desktopDirectory = [Environment]::GetFolderPath('Desktop')
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NoteRope'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-foreach ($name in @('PicRope')) { Remove-ItemProperty -LiteralPath $runKey -Name $name -ErrorAction SilentlyContinue }
-Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PicRope' -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $installPath -Recurse -Force
-Write-Output '图绳已卸载，程序、收集副本、设置、缓存和桌面快捷方式已清理。'
+if ($env:NOTEROPE_TEST_ID) {
+    if ($env:NOTEROPE_TEST_ID -cnotmatch '^[a-f0-9]{32}$') { throw '无效的隔离测试标识' }
+    $profileRoot = Join-Path ([IO.Path]::GetTempPath()) ('NoteRope-Test-' + $env:NOTEROPE_TEST_ID)
+    $desktopDirectory = Join-Path $profileRoot 'Desktop'
+    $uninstallKey = 'HKCU:\Software\NoteRope-Test-' + $env:NOTEROPE_TEST_ID
+    $runKey = Join-Path $uninstallKey 'Run'
+}
+$installPath = [IO.Path]::GetFullPath((Join-Path $profileRoot 'Programs\NoteRope'))
+$files = @('NoteRope.exe','NoteRope.exe.config','LICENSE','NOTICE','uninstall.ps1')
+if (-not [string]::Equals([IO.Path]::GetFullPath($PSScriptRoot), $installPath, [StringComparison]::OrdinalIgnoreCase)) { throw '卸载程序必须位于 NoteRope 安装目录。' }
+if ((Get-Item -LiteralPath $installPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw '安装目录不能是目录链接。' }
+$exePath = Join-Path $installPath 'NoteRope.exe'
+$running = @(Get-CimInstance Win32_Process -Filter "Name = 'NoteRope.exe'" | Where-Object { $_.ExecutablePath -eq $exePath })
+if ($running.Count) { throw '请先从托盘退出 NoteRope，再重新运行卸载程序。' }
+$shortcutPath = Join-Path $desktopDirectory 'NoteRope.lnk'
+if (Test-Path -LiteralPath $shortcutPath) { $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath); if ($shortcut.TargetPath -eq $exePath) { Remove-Item -LiteralPath $shortcutPath -Force } }
+if ((Get-ItemProperty -LiteralPath $runKey -Name NoteRope -ErrorAction SilentlyContinue).NoteRope -eq ('"' + $exePath + '"')) {
+    Remove-ItemProperty -LiteralPath $runKey -Name NoteRope
+}
+foreach ($file in $files) {
+    $target = Join-Path $installPath $file
+    if (Test-Path -LiteralPath $target -PathType Leaf) { Remove-Item -LiteralPath $target -Force }
+}
+if (-not (Get-ChildItem -LiteralPath $installPath -Force)) { [IO.Directory]::Delete($installPath) }
+if (Test-Path -LiteralPath $uninstallKey) { Remove-Item -LiteralPath $uninstallKey -Force -Recurse }
+Write-Output 'NoteRope 程序已卸载，便签数据保留在 %LocalAppData%\NoteRope。'
