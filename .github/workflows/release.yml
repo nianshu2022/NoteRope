@@ -4,14 +4,15 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,10 +22,22 @@ jobs:
         shell: pwsh
         run: |
           $assemblyInfo = Get-Content -LiteralPath 'src/App/AssemblyInfo.cs' -Raw
-          if ($assemblyInfo -notmatch 'AssemblyInformationalVersion\("(\d+\.\d+\.\d+)"\)') {
-            throw '无法从 src/App/AssemblyInfo.cs 解析 AssemblyInformationalVersion。'
+          $patterns = @{
+            AssemblyVersion = 'AssemblyVersion\("(\d+\.\d+\.\d+)\.\d+"\)'
+            AssemblyFileVersion = 'AssemblyFileVersion\("(\d+\.\d+\.\d+)\.\d+"\)'
+            AssemblyInformationalVersion = 'AssemblyInformationalVersion\("(\d+\.\d+\.\d+)"\)'
           }
-          $version = $Matches[1]
+          $versions = @{}
+          foreach ($name in $patterns.Keys) {
+            if ($assemblyInfo -notmatch $patterns[$name]) {
+              throw "无法从 src/App/AssemblyInfo.cs 解析 $name。"
+            }
+            $versions[$name] = $Matches[1]
+          }
+          if (@($versions.Values | Sort-Object -Unique).Count -ne 1) {
+            throw 'AssemblyVersion、AssemblyFileVersion 和 AssemblyInformationalVersion 必须一致。'
+          }
+          $version = $versions.AssemblyInformationalVersion
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "标签 $($env:GITHUB_REF_NAME) 与 AssemblyInformationalVersion (v$version) 不一致。"
           }
@@ -64,11 +77,30 @@ jobs:
           $notesExists = '${{ steps.meta.outputs.notes_exists }}' -eq 'True'
           $notesPath = '${{ steps.meta.outputs.notes_path }}'
 
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zipPath $shaPath --clobber
+          $releaseUri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $release = $null
+          try {
+            $release = Invoke-RestMethod -Method Get -Uri $releaseUri -Headers $headers
+          } catch {
+            $statusCode = 0
+            if ($null -ne $_.Exception.Response) {
+              $statusCode = [int]$_.Exception.Response.StatusCode
+            }
+            if ($statusCode -ne 404) { throw }
+          }
+
+          if ($null -ne $release) {
+            gh release upload $tag $zipPath $shaPath --clobber --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw '更新 Release 附件失败。' }
           } elseif ($notesExists) {
-            gh release create $tag $zipPath $shaPath --title $title --notes-file $notesPath
+            gh release create $tag $zipPath $shaPath --title $title --notes-file $notesPath --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw '创建 GitHub Release 失败。' }
           } else {
-            gh release create $tag $zipPath $shaPath --title $title --generate-notes
+            gh release create $tag $zipPath $shaPath --title $title --generate-notes --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw '创建 GitHub Release 失败。' }
           }

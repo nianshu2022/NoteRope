@@ -10,6 +10,7 @@
   <a href="#安装与升级">安装与升级</a> ·
   <a href="#日常使用">日常使用</a> ·
   <a href="#从源码运行">从源码运行</a> ·
+  <a href="#自动构建与发布">自动构建与发布</a> ·
   <a href="docs/releases/NoteRope-1.0.5.md">1.0.5 版本记录</a>
 </p>
 
@@ -87,6 +88,23 @@ NoteRope 是一款 Windows 桌面便签工具，基于 [PicRope](https://github.
 ```
 
 脚本会运行便签数据测试、检查安装包，并在隔离目录中验证安装、重装和卸载。通过后可在 `releases/` 找到 ZIP 和同名 `.sha256` 文件。更多细节见[目录与测试指南](docs/development.md)。
+
+### 自动构建与发布
+
+GitHub Actions 会在向 main 推送提交、创建面向 main 的 Pull Request 或手动运行 CI 时，在 Windows Runner 上编译程序、运行数据和安装包检查，并保存 ZIP 与 SHA256 文件为构建产物。Runner 不执行需要交互桌面的安装、重装和卸载测试；本地发布前可运行完整的打包验证：
+
+~~~powershell
+.\build.ps1 -Package
+~~~
+
+发布新版本时，先将 src/App/AssemblyInfo.cs 中的程序集版本、文件版本和产品版本更新为同一版本，再创建并推送匹配标签：
+
+~~~powershell
+git tag v1.0.6
+git push origin v1.0.6
+~~~
+
+推送 vX.Y.Z 标签后，GitHub Actions 会检查标签与程序版本一致，执行构建和安装包检查，然后创建对应的 GitHub Release 并上传安装包及校验文件。重新运行相同标签的工作流时，会替换 Release 中同名附件。
 
 ## 致谢与许可
 

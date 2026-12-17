@@ -233,7 +233,7 @@ namespace ScreenLine
             StickyNoteWindow editor;
             if (editors.TryGetValue(n.Id, out editor) && !editor.TrySave()) return;
             StopFlight(n.Id);
-            var origin=Snapshot(shelf.Paper(n,true));
+            var origin=shelf==null ? null : Snapshot(shelf.Paper(n,true));
             if (origin==null && box!=null && n.Placement!=NotePlacement.Desktop) origin=Snapshot(box.Row(n));
             try { notes.SetPlacement(n, NotePlacement.Desktop); } catch (Exception e) { Notice(e.Message); return; }
             if (editor != null) editor.Close();
@@ -272,12 +272,15 @@ namespace ScreenLine
             try { notes.SetPlacements(items,NotePlacement.Rope); }
             catch (Exception error) { Notice("便签挂回失败："+error.Message); return; }
             foreach (var window in windows) window.Close();
-            shelf.PrepareLanding(items[0]);
-            foreach (var pair in origins)
+            if (shelf != null)
             {
-                var note=pair.Key;
-                var paper=shelf.Paper(note,false);
-                if (paper!=null && pair.Value!=null) Fly(note.Id,pair.Value,paper,delegate { if (shelf!=null) shelf.Land(note); });
+                shelf.PrepareLanding(items[0]);
+                foreach (var pair in origins)
+                {
+                    var note=pair.Key;
+                    var paper=shelf.Paper(note,false);
+                    if (paper!=null && pair.Value!=null) Fly(note.Id,pair.Value,paper,delegate { if (shelf!=null) shelf.Land(note); });
+                }
             }
         }
 
